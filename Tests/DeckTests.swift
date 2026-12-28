@@ -1,0 +1,70 @@
+import Foundation
+
+@main
+struct DeckTests {
+    static func main() throws {
+        let words = try Word.load(from: URL(fileURLWithPath: "Resources/IELTS/ielts.json"))
+        precondition(words.count == 4794 && Set(words.map(\.english)).count == words.count)
+        precondition(words.allSatisfy { !$0.ipa.contains("/") && !$0.meaning.isEmpty })
+
+        let suite = "local.zhuoci.deck-tests." + UUID().uuidString
+        let settings = UserDefaults(suiteName: suite)!
+        defer { settings.removePersistentDomain(forName: suite) }
+        settings.set("missing", forKey: "word")
+        settings.set(["missing"], forKey: "saved")
+        let deck = Deck(words: words, storage: settings)
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        let tomorrow = deck.log.offset(1, from: day)
+        precondition(deck.index == 0 && deck.bookmarkCount == 0 && !deck.startReview())
+        deck.previous()
+        precondition(deck.index == words.count - 1 && deck.log.totalDays == 0)
+        deck.next(on: day)
+        precondition(deck.index == 0 && deck.log.entries(day) == ["zoology"])
+        deck.show(20)
+        deck.toggleMark(words[3])
+        deck.toggleMark(words[1])
+        precondition(deck.libraryIndices(bookmarksOnly: true) == [1, 3])
+        precondition(deck.libraryIndices(bookmarksOnly: false, query: " ZOOLOGY ") == [words.count - 1])
+        precondition(!deck.startReview(query: "zoology") && deck.index == 20)
+        print("PASS: IELTS data, missing entries, full deck navigation and search")
+
+        precondition(deck.startReview() && deck.index == 1 && deck.length == 2)
+        deck.previous()
+        precondition(!deck.canGoPrevious && deck.position == 1 && deck.index == 1)
+        deck.toggleMark()
+        deck.toggleMark(words[2])
+        deck.next(on: day)
+        precondition(deck.index == 3 && deck.isLastReviewWord && deck.canGoPrevious)
+        let restored = Deck(words: words, storage: settings)
+        precondition(restored.index == 20 && !restored.isReviewing && restored.saved.contains("missing"))
+        precondition(restored.libraryIndices(bookmarksOnly: true) == [2, 3])
+        deck.previous()
+        precondition(deck.index == 1 && !deck.marked && deck.log.count(day) == 2)
+        deck.next(on: day)
+        deck.next(on: day)
+        precondition(deck.index == 20 && !deck.isReviewing)
+        precondition(deck.studiedIndices(on: day) == [words.count - 1, 1, 3])
+        print("PASS: fixed review order, previous, completion, deduplication and restart")
+
+        deck.toggleMark(words[1])
+        precondition(deck.startReview(query: "才干") && deck.isLastReviewWord && deck.index == 1)
+        deck.next(on: tomorrow)
+        precondition(deck.index == 20 && deck.log.entries(tomorrow) == ["ability"])
+        precondition(deck.startReview())
+        precondition(deck.startReview(query: " ABILITY ") && deck.length == 1)
+        precondition(!deck.startReview(query: "zoology") && deck.isReviewing)
+        deck.endReview()
+        precondition(deck.index == 20 && deck.log.count(tomorrow) == 1)
+        precondition(deck.startReview())
+        deck.show(3)
+        precondition(deck.index == 3 && !deck.isReviewing && settings.string(forKey: "word") == words[3].english)
+        deck.next(on: tomorrow)
+        precondition(deck.index == 4 && deck.log.count(tomorrow) == 2)
+        deck.log.record("missing", on: tomorrow)
+        precondition(deck.log.count(tomorrow) == 3 && deck.studiedIndices(on: tomorrow) == [1, 3])
+        precondition(deck.log.streak(deck.log.offset(2, from: day)) == 2)
+        precondition(deck.log.streak(deck.log.offset(3, from: day)) == 0)
+        precondition(Deck(words: words, storage: settings).log.totalDays == 2)
+        print("PASS: filtered review, early exit, direct jump, date rollover and streak")
+    }
+}
