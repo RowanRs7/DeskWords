@@ -2,6 +2,20 @@
 
 一张常驻 Mac 桌面的词卡。单词会停留到你主动翻页，切换应用、离开电脑都不会自动换词。
 
+**[下载桌词 v0.1（DMG，687 KB）](https://github.com/RowanRs7/DeskWords/releases/download/v0.1/DeskWords-0.1-arm64.dmg)** · [版本说明与 SHA-256 校验值](https://github.com/RowanRs7/DeskWords/releases/tag/v0.1)
+
+此安装包仅适用于搭载 Apple 芯片（M 系列）且运行 macOS 13 或更高版本的 Mac。
+
+## 安装与首次使用
+
+1. 点击上方下载链接，双击下载好的 `DeskWords-0.1-arm64.dmg`。
+2. 如果旧版桌词正在运行，请先退出。将窗口中的「桌词」拖到「应用程序」（Applications）文件夹。
+3. 复制完成后，在访达中打开「应用程序」，双击「桌词」。桌面会出现第一张词卡，学完后点击「下一张」即可换词。
+
+如果词卡被隐藏，点击屏幕顶部菜单栏的书本图标，选择「显示词卡」。
+
+> **首次打开时提示无法验证开发者？** v0.1 使用本地签名，未经 Apple 公证。请先确认安装包来自本仓库并信任其来源，再前往「系统设置 → 隐私与安全」，在「安全性」中找到「桌词」，按提示选择「仍要打开」。详见 [Apple 官方说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+
 ## 词卡
 
 ![词卡](Design/词卡.png)
