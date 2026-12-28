@@ -7,5 +7,6 @@ swiftc -target "$(uname -m)-apple-macos13.0" -module-cache-path .build/cache Sou
 cp .build/DeskWords "$app/Contents/MacOS/.DeskWords.new"
 mv -f "$app/Contents/MacOS/.DeskWords.new" "$app/Contents/MacOS/DeskWords"
 cp Resources/Info.plist "$app/Contents/"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cp Resources/IELTS/{ielts.json,LICENSE-ECDICT.txt} "$app/Contents/Resources/"
 codesign --force --sign - "$app"

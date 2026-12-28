@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>桌词</string>
   <key>CFBundleDisplayName</key><string>桌词</string>
   <key>CFBundleExecutable</key><string>DeskWords</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>CFBundleIdentifier</key><string>local.zhuoci.cardprototype</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>

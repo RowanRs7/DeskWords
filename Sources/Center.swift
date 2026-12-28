@@ -144,10 +144,9 @@ struct PersonalCenter: View {
     private var sidebar: some View {
         VStack(alignment:.leading, spacing:5) {
             HStack(spacing:11) {
-                Image(systemName:"book.fill").font(.system(size:19,weight:.medium)).foregroundStyle(.white)
-                    .frame(width:40,height:40)
-                    .background(LinearGradient(colors:[Color(red:1,green:0.72,blue:0.28),.orange],startPoint:.topLeading,endPoint:.bottomTrailing),
-                                in:RoundedRectangle(cornerRadius:12))
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable().scaledToFit().frame(width:48,height:48)
+                    .padding(-4).accessibilityHidden(true)
                 VStack(alignment:.leading,spacing:2) {
                     Text("桌词").font(.system(size:17,weight:.bold))
                     Text("个人中心").font(.system(size:11)).foregroundStyle(.secondary)

@@ -2,6 +2,15 @@ import AppKit
 import Combine
 
 func runChecks(words: [Word]) throws {
+    guard let iconFile = Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
+          let iconURL = Bundle.main.url(forResource: iconFile, withExtension: nil),
+          let icon = NSImage(contentsOf: iconURL), icon.isValid else {
+        preconditionFailure("Missing or unreadable application icon")
+    }
+    let iconSizes = Set(icon.representations.map { $0.pixelsWide })
+    precondition(iconSizes.isSuperset(of: [16, 32, 128, 256, 512, 1024]))
+    print("PASS: bundled application icon includes standard and Retina sizes")
+
     precondition(words.count == 4794 && Set(words.map(\.english)).count == words.count)
     precondition(words.first?.english == "abbreviation" && words.last?.english == "zoology")
     precondition(words.allSatisfy { !$0.ipa.contains("/") && !$0.meaning.isEmpty })

@@ -1,4 +1,4 @@
-# 桌词
+# <img src="Design/AppIcon.png" width="56" height="56" align="absmiddle" alt=""> 桌词
 
 一张常驻 Mac 桌面的词卡。单词会停留到你主动翻页，切换应用、离开电脑都不会自动换词。
 
