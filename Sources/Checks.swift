@@ -247,4 +247,43 @@ func runChecks(words: [Word]) throws {
     precondition(afterJump.index == 130 && afterJump.marked && afterJump.log.count(today) == countBeforeJump)
     precondition(afterJump.libraryIndices(bookmarksOnly: true) == [1, 2, 3, 130])
     print("PASS: center edits preserve the active round, menu jump exits review and persists without counting")
+
+    let screens = NSScreen.screens.filter {
+        $0.visibleFrame.width >= panel.frame.width && $0.visibleFrame.height >= panel.frame.height
+    }
+    precondition(!screens.isEmpty)
+    let change = Notification(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
+    selectMenuItem("复习收藏")
+    let reviewIndex = deck.index
+    // Use global coordinates, including displays above or to the left of the main screen.
+    for screen in screens + screens.prefix(1) {
+        let area = screen.visibleFrame
+        let dx = area.midX - panel.frame.midX
+        let dy = area.midY - panel.frame.midY
+        if hypot(dx, dy) >= 5 {
+            panel.sendEvent(event(.leftMouseDown, 75, 140))
+            panel.sendEvent(event(.leftMouseDragged, 75 + dx, 140 - dy))
+            panel.sendEvent(event(.leftMouseUp, 75, 140))
+            precondition(settings.string(forKey: "position") == NSStringFromPoint(panel.frame.origin))
+        }
+        precondition(panel.screen == screen && area.contains(panel.frame))
+        for origin in [NSPoint(x: area.minX - 10, y: area.maxY - panel.frame.height + 10),
+                       NSPoint(x: area.maxX - panel.frame.width + 10, y: area.minY - 10)] {
+            panel.setFrameOrigin(origin)
+            test.applicationDidChangeScreenParameters(change)
+            precondition(panel.screen == screen && area.contains(panel.frame))
+        }
+        test.togglePanel()
+        test.showCard()
+        precondition(panel.isVisible && panel.screen == screen && panel.level == .floating)
+        precondition(deck.index == reviewIndex && deck.position == 1 && deck.isReviewing)
+    }
+    // Simulate a saved location on a display no longer in the desktop layout.
+    let rightEdge = NSScreen.screens.map { $0.frame.maxX }.max()!
+    panel.setFrameOrigin(NSPoint(x: rightEdge + 100, y: 0))
+    test.applicationDidChangeScreenParameters(change)
+    precondition(screens.contains { $0.visibleFrame.contains(panel.frame) })
+    test.endReview()
+    precondition(deck.index == 130 && log.count(today) == countBeforeJump)
+    print("PASS: drag, clipping, show/hide and offscreen recovery across \(screens.count) available display(s)")
 }
