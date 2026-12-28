@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 func runChecks(words: [Word]) throws {
     precondition(words.count == 4794 && Set(words.map(\.english)).count == words.count)
@@ -286,4 +287,32 @@ func runChecks(words: [Word]) throws {
     test.endReview()
     precondition(deck.index == 130 && log.count(today) == countBeforeJump)
     print("PASS: drag, clipping, show/hide and offscreen recovery across \(screens.count) available display(s)")
+
+    // Exercise the same subscriptions as a normal launch. Keep simulated events in this process.
+    test.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+    if let status = test.status {
+        NSStatusBar.system.removeStatusItem(status)
+        test.status = nil
+    }
+    test.reviewBookmarks()
+    let original = deck.index
+    let workspace = NSWorkspace.shared.notificationCenter
+    var refreshes = 0
+    let updates = test.objectWillChange.sink { refreshes += 1 }
+    for hidden in [false, true] {
+        if hidden { test.togglePanel() }
+        for _ in 0..<5 {
+            workspace.post(name: NSWorkspace.willSleepNotification, object: NSWorkspace.shared)
+            let before = refreshes
+            workspace.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+            precondition(refreshes == before + 1)
+            precondition(panel.isVisible == !hidden && panel.level == .floating)
+            precondition(deck.isReviewing && deck.index == original && deck.position == 1)
+            precondition(log.count(today) == countBeforeJump)
+        }
+    }
+    updates.cancel()
+    test.endReview()
+    precondition(deck.index == 130 && panel.isVisible)
+    print("PASS: 10 simulated sleep/wake cycles refresh once each and preserve visibility and review progress")
 }
