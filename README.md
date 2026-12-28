@@ -2,7 +2,7 @@
 
 一张常驻 Mac 桌面的词卡。单词会停留到你主动翻页，切换应用、离开电脑都不会自动换词。
 
-**[下载桌词 v0.1（DMG，687 KB）](https://github.com/RowanRs7/DeskWords/releases/download/v0.1/DeskWords-0.1-arm64.dmg)** · [版本说明与 SHA-256 校验值](https://github.com/RowanRs7/DeskWords/releases/tag/v0.1)
+**[下载桌词 v0.1（DMG，2.9 MiB）](https://github.com/RowanRs7/DeskWords/releases/download/v0.1/DeskWords-0.1-arm64.dmg)** · [版本说明与 SHA-256 校验值](https://github.com/RowanRs7/DeskWords/releases/tag/v0.1)
 
 此安装包仅适用于搭载 Apple 芯片（M 系列）且运行 macOS 13 或更高版本的 Mac。
 
