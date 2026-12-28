@@ -108,7 +108,7 @@ final class Card: NSView {
             moving = false
             if down.action == nil || down.action == .history, let window {
                 keepVisible(window)
-                deck.storage.set(NSStringFromPoint(window.frame.origin), forKey: "position")
+                deck.preferences.set(NSStringFromPoint(window.frame.origin), forKey: "position")
             }
             return
         }

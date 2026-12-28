@@ -2,17 +2,17 @@ import Foundation
 
 /// Local Gregorian dates. Only a deliberate "next" records the word being left.
 final class StudyLog {
-    let storage: UserDefaults
-    private var days: [String: [String]]
+    private let store: StudyStore
+    private var days: [String: Int]
     private var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = .current
         return c
     }
 
-    init(_ storage: UserDefaults) {
-        self.storage = storage
-        days = storage.dictionary(forKey: "studyByDate") as? [String:[String]] ?? [:]
+    init(_ store: StudyStore) throws {
+        self.store = store
+        days = try store.dailyCounts()
     }
 
     private func key(_ date: Date) -> String {
@@ -24,15 +24,15 @@ final class StudyLog {
         calendar.date(byAdding: .day, value: n, to: calendar.startOfDay(for: date))!
     }
 
-    func record(_ word: String, on date: Date = Date()) {
+    func record(_ word: String, on date: Date, nextWord: String? = nil) throws {
         let day = key(date)
-        if days[day]?.contains(word) == true { return }
-        days[day, default: []].append(word)
-        storage.set(days, forKey: "studyByDate")
+        if try store.record(word, day: day, date: date, nextWord: nextWord) {
+            days[day, default: 0] += 1
+        }
     }
 
-    func entries(_ date: Date) -> [String] { days[key(date)] ?? [] }
-    func count(_ date: Date) -> Int { entries(date).count }
+    func entries(_ date: Date) throws -> [String] { try store.entries(on: key(date)) }
+    func count(_ date: Date) -> Int { days[key(date)] ?? 0 }
     var totalDays: Int { days.count }
 
     func streak(_ today: Date) -> Int {

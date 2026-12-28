@@ -37,7 +37,8 @@ final class Deck {
     let words: [Word]
     private let lookup: [String: Int]
     let log: StudyLog
-    let storage: UserDefaults
+    let preferences: UserDefaults
+    private let store: StudyStore
     private var studyIndex: Int
     private var review: Review?
     private(set) var saved: Set<String>
@@ -54,19 +55,21 @@ final class Deck {
     var isLastReviewWord: Bool { isReviewing && position == length }
     var bookmarkCount: Int { saved.lazy.filter { self.lookup[$0] != nil }.count }
 
-    init(words: [Word], storage: UserDefaults = .standard) {
+    init(words: [Word], preferences: UserDefaults, databaseURL: URL) throws {
         precondition(!words.isEmpty)
         self.words = words
         let lookup = Dictionary(words.indices.map { (words[$0].english, $0) }, uniquingKeysWith: { first, _ in first })
         self.lookup = lookup
-        self.storage = storage
-        log = StudyLog(storage)
-        studyIndex = storage.string(forKey: "word").flatMap { lookup[$0] } ?? 0
-        saved = Set(storage.stringArray(forKey: "saved") ?? [])
+        self.preferences = preferences
+        let store = try StudyStore(url: databaseURL, legacy: preferences)
+        self.store = store
+        log = try StudyLog(store)
+        studyIndex = try store.currentWord().flatMap { lookup[$0] } ?? 0
+        saved = try store.bookmarks()
     }
 
-    func studiedIndices(on day: Date) -> [Int] {
-        log.entries(day).compactMap { lookup[$0] }
+    func studiedIndices(on day: Date) throws -> [Int] {
+        try log.entries(day).compactMap { lookup[$0] }
     }
 
     func libraryIndices(bookmarksOnly: Bool, query: String = "") -> [Int] {
@@ -88,30 +91,36 @@ final class Deck {
 
     func endReview() { review = nil }
 
-    func next(on date: Date = Date()) {
-        log.record(word.english, on: date)
-        if isLastReviewWord { endReview() }
-        else if isReviewing { review?.position += 1 }
-        else { show((studyIndex + 1) % words.count) }
+    func next(on date: Date = Date()) throws {
+        if isReviewing {
+            try log.record(word.english, on: date)
+            if isLastReviewWord { endReview() }
+            else { review?.position += 1 }
+        } else {
+            let next = (studyIndex + 1) % words.count
+            try log.record(word.english, on: date, nextWord: words[next].english)
+            studyIndex = next
+        }
     }
 
-    func previous() {
+    func previous() throws {
         guard canGoPrevious else { return }
         if isReviewing { review?.position -= 1 }
-        else { show((studyIndex + words.count - 1) % words.count) }
+        else { try show((studyIndex + words.count - 1) % words.count) }
     }
 
-    func show(_ index: Int) {
+    func show(_ index: Int) throws {
         guard words.indices.contains(index) else { return }
+        try store.saveProgress(words[index].english)
         endReview()
         studyIndex = index
-        storage.set(word.english, forKey: "word")
     }
 
-    func toggleMark(_ target: Word? = nil) {
+    func toggleMark(_ target: Word? = nil) throws {
         let key = (target ?? word).english
-        if saved.contains(key) { saved.remove(key) }
-        else { saved.insert(key) }
-        storage.set(Array(saved), forKey: "saved")
+        let adding = !saved.contains(key)
+        try store.setBookmark(key, saved: adding)
+        if adding { saved.insert(key) }
+        else { saved.remove(key) }
     }
 }

@@ -1,17 +1,20 @@
 import AppKit
 
-func runChecks(words: [Word]) {
+func runChecks(words: [Word]) throws {
     precondition(words.count == 4794 && Set(words.map(\.english)).count == words.count)
     precondition(words.first?.english == "abbreviation" && words.last?.english == "zoology")
     precondition(words.allSatisfy { !$0.ipa.contains("/") && !$0.meaning.isEmpty })
     precondition(words[0].part == "n." && words[0].meaning.hasPrefix("缩写词"))
     precondition(words.first { $0.english == "booklist" }?.part == "")
     let suite = "local.zhuoci.test." + UUID().uuidString
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    let url = directory.appendingPathComponent("zhuoci.sqlite")
+    defer { try? FileManager.default.removeItem(at: directory) }
     let settings = UserDefaults(suiteName: suite)!
     defer { settings.removePersistentDomain(forName: suite) }
     settings.set("old-sample", forKey: "word")
     settings.set(["old-sample"], forKey: "saved")
-    let test = Desktop(deck: Deck(words: words, storage: settings))
+    let test = Desktop(deck: try Deck(words: words, preferences: settings, databaseURL: url))
     let panel = test.panel, deck = test.deck, card = test.card
     precondition(deck.index == 0 && !deck.marked)
     panel.center()
@@ -59,7 +62,7 @@ func runChecks(words: [Word]) {
     precondition(log.totalDays == 0 && log.streak(today) == 0)
     for (daysAgo, count) in [(-9, 3), (-6, 11), (-5, 6), (-4, 0), (-3, 16), (-2, 8), (-1, 12), (0, 0)] {
         let date = log.offset(daysAgo, from: today)
-        for word in words.prefix(count) { log.record(word.english, on: date) }
+        for word in words.prefix(count) { try log.record(word.english, on: date) }
     }
     precondition(log.totalDays == 6 && log.streak(today) == 3 && log.count(today) == 0)
     precondition(log.week(0, today:today).map(\.count) == [11,6,0,16,8,12,0])
@@ -68,7 +71,7 @@ func runChecks(words: [Word]) {
     precondition(deck.index == 1 && log.count(today) == 1 && log.streak(today) == 4)
     click(290,22)
     precondition(deck.index == 1 && deck.marked && log.count(today) == 1)
-    let restored = Deck(words: words, storage: settings)
+    let restored = try Deck(words: words, preferences: settings, databaseURL: url)
     precondition(restored.saved.contains("old-sample"))
     precondition(restored.index == 1 && restored.marked && restored.log.count(today) == 1)
     click(260,120)
@@ -125,21 +128,23 @@ func runChecks(words: [Word]) {
         try! rep.representation(using:.png,properties:[:])!.write(to:url)
     }
     precondition(center.isVisible && !test.panel.isVisible)
-    precondition(test.filteredIndices(on:today).count == 9)
+    let todaysIndices = try deck.studiedIndices(on: today)
+    precondition(todaysIndices.count == 9)
     test.mark(words[2])
     test.mark(words[3])
     centerPreview("center")
     test.dayOffset = -4
-    precondition(test.filteredIndices(on:log.offset(-4, from:today)).isEmpty)
+    let emptyDay = try deck.studiedIndices(on: log.offset(-4, from: today))
+    precondition(emptyDay.isEmpty)
     test.choose(.bookmarks)
-    precondition(test.filteredIndices(on:today) == [1,2,3])
+    precondition(test.libraryIndices == [1,2,3])
     centerPreview("bookmarks")
     test.query = "才干"
-    precondition(test.filteredIndices(on:today) == [1])
+    precondition(test.libraryIndices == [1])
     test.choose(.all)
-    precondition(test.filteredIndices(on:today).count == words.count)
+    precondition(test.libraryIndices.count == words.count)
     test.query = "ZOOLOGY"
-    precondition(test.filteredIndices(on:today) == [words.count - 1])
+    precondition(test.libraryIndices == [words.count - 1])
     test.choose(.settings)
     test.speechRate = 0.32
     precondition(test.speechRate == 0.32)
@@ -159,7 +164,7 @@ func runChecks(words: [Word]) {
     click(180,145)
     precondition(deck.index == 1 && log.count(today) == 10)
     let tomorrow = log.offset(1, from:today)
-    log.record(words[0].english, on:tomorrow)
+    try log.record(words[0].english, on:tomorrow)
     precondition(log.count(tomorrow) == 1 && log.streak(tomorrow) == 5)
     test.togglePin()
     precondition(panel.level == .normal)
@@ -198,7 +203,14 @@ func runChecks(words: [Word]) {
     precondition(deck.index == 1)
     selectMenuItem("结束复习，回到原词卡")
     precondition(!deck.isReviewing && deck.index == 20 && log.count(today) == 10)
-    for word in words.prefix(125) { log.record(word.english, on: today) }
+    let reopened = try Deck(words: words, preferences: settings, databaseURL: url)
+    let studied = try reopened.studiedIndices(on: today)
+    precondition(reopened.index == 20 && reopened.saved == deck.saved && !reopened.isReviewing)
+    precondition(studied == Array(0..<9) + [words.count - 1] && reopened.log.streak(today) == 4)
+    precondition(settings.string(forKey: "word") == "old-sample" && settings.object(forKey: "studyByDate") == nil)
+    precondition(settings.string(forKey: "position") != nil && settings.float(forKey: "speechRate") == 0.32)
+    print("PASS: reopened SQLite history, bookmarks and position, isolated app preferences")
+    for word in words.prefix(125) { try log.record(word.english, on: today) }
     snapshot("three-digit-count")
     print("PASS: filtered review, card navigation, history, menu start and exit, study position restored")
 }

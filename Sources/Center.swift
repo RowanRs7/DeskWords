@@ -88,17 +88,17 @@ extension Desktop {
     }
 
     func returnToCard(_ index: Int? = nil) {
-        if let index { go(index) }
-        else { card.history = false; card.updateContent() }
+        if let index {
+            guard go(index) else { return }
+        } else {
+            card.history = false
+            card.updateContent()
+        }
         showCard()
     }
 
-    func filteredIndices(on day: Date) -> [Int] {
-        switch section {
-        case .overview: return deck.studiedIndices(on: day)
-        case .all, .bookmarks: return deck.libraryIndices(bookmarksOnly: section == .bookmarks, query: query)
-        case .settings: return []
-        }
+    var libraryIndices: [Int] {
+        deck.libraryIndices(bookmarksOnly: section == .bookmarks, query: query)
     }
 }
 
@@ -191,7 +191,7 @@ struct PersonalCenter: View {
 
     private func overview(_ today: Date) -> some View {
         let selected = log.offset(app.dayOffset, from: today)
-        let indices = app.filteredIndices(on:selected)
+        let result = Result { try app.deck.studiedIndices(on: selected) }
         return VStack(alignment:.leading,spacing:0) {
             HStack(spacing:22) {
                 metric("今日已背",log.count(today),"词","checkmark.circle.fill")
@@ -204,11 +204,16 @@ struct PersonalCenter: View {
             HStack(spacing:8) {
                 Text(app.dayOffset == 0 ? "今天背过的词" : dateTitle(selected)).font(.system(size:15,weight:.semibold))
                 Text("\(log.count(selected)) 词").foregroundStyle(.secondary).font(.system(size:12))
-                if indices.count < log.count(selected) {
+                if case .success(let indices) = result, indices.count < log.count(selected) {
                     Text("其中 \(log.count(selected) - indices.count) 词不在当前词库").font(.caption).foregroundStyle(.secondary)
                 }
             }.padding(.top,21).padding(.bottom,10)
-            rows(indices, empty: log.count(selected) > 0 ? "当天的词不在当前词库中" : app.dayOffset == 0 ? "翻过第一张词卡后，单词会出现在这里" : "这天没有背词记录")
+            switch result {
+            case .failure(let error):
+                Text("无法读取当天的学习记录。\(error.localizedDescription)").foregroundStyle(.secondary)
+            case .success(let indices):
+                rows(indices, empty: log.count(selected) > 0 ? "当天的词不在当前词库中" : app.dayOffset == 0 ? "翻过第一张词卡后，单词会出现在这里" : "这天没有背词记录")
+            }
         }
     }
 
@@ -255,7 +260,7 @@ struct PersonalCenter: View {
     }
 
     private var library: some View {
-        let indices = app.filteredIndices(on:Date())
+        let indices = app.libraryIndices
         let empty = app.query.isEmpty ? "点击词卡上的书签，把想复习的词放到这里" : "没有匹配的单词"
         return VStack(alignment:.leading,spacing:14) {
             HStack(spacing:12) {

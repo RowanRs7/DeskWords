@@ -10,12 +10,12 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
     @Published var query = ""
     var speechRate: Float {
         get {
-            let value = deck.storage.float(forKey: "speechRate")
+            let value = deck.preferences.float(forKey: "speechRate")
             return value == 0 ? 0.43 : value
         }
         set {
             objectWillChange.send()
-            deck.storage.set(newValue, forKey: "speechRate")
+            deck.preferences.set(newValue, forKey: "speechRate")
         }
     }
     let deck: Deck
@@ -24,8 +24,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
     let speaker = AVSpeechSynthesizer()
     var status: NSStatusItem?
     var pinned: Bool {
-        get { !deck.storage.bool(forKey: "unpinned") }
-        set { deck.storage.set(!newValue, forKey: "unpinned") }
+        get { !deck.preferences.bool(forKey: "unpinned") }
+        set { deck.preferences.set(!newValue, forKey: "unpinned") }
     }
 
     init(deck: Deck) {
@@ -71,7 +71,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
         item.button?.target = self
         item.button?.action = #selector(statusClicked)
         status = item
-        if let str = deck.storage.string(forKey: "position") {
+        if let str = deck.preferences.string(forKey: "position") {
             panel.setFrameOrigin(NSPointFromString(str))
         } else if let frame = NSScreen.main?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: frame.maxX - cardSize.width - 32, y: frame.maxY - cardSize.height - 40))
@@ -104,9 +104,21 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
         panel.orderFrontRegardless()
     }
 
-    func go(_ index: Int) {
-        deck.show(index)
+    @discardableResult
+    func go(_ index: Int) -> Bool {
+        guard saveChange({ try deck.show(index) }) else { return false }
         wordChanged()
+        return true
+    }
+
+    private func saveChange(_ change: () throws -> Void) -> Bool {
+        do {
+            try change()
+            return true
+        } catch {
+            reportError("未能保存学习数据，本次操作未生效。", error)
+            return false
+        }
     }
 
     @objc func reviewBookmarks() { startReview(query: "") }
@@ -138,7 +150,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
     }
 
     func mark(_ word: Word) {
-        deck.toggleMark(word)
+        guard saveChange({ try deck.toggleMark(word) }) else { return }
         refresh()
     }
 
@@ -149,11 +161,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
             card.history.toggle()
             card.updateContent()
         case .next:
-            deck.next()
+            guard saveChange({ try deck.next() }) else { return }
             wordChanged()
         case .previous:
             guard deck.canGoPrevious else { return }
-            deck.previous()
+            guard saveChange({ try deck.previous() }) else { return }
             wordChanged()
         case .save: mark(deck.word)
         case .speak: speak(deck.word)
@@ -216,11 +228,22 @@ final class Desktop: NSObject, NSApplicationDelegate, NSWindowDelegate, Observab
         pinned.toggle()
         panel.level = pinned ? .floating : .normal
     }
-    @objc func jump(_ sender: NSMenuItem) { go(sender.tag); showCard() }
+    @objc func jump(_ sender: NSMenuItem) { if go(sender.tag) { showCard() } }
     @objc func quit() { NSApp.terminate(nil) }
 }
 
 let app = NSApplication.shared
+func reportError(_ message: String, _ error: Error) {
+    if CommandLine.arguments.contains("--check") {
+        FileHandle.standardError.write(Data("\(message) \(error)\n".utf8))
+        exit(1)
+    }
+    let alert = NSAlert()
+    alert.messageText = message
+    alert.informativeText = error.localizedDescription
+    alert.runModal()
+}
+
 func loadWords() -> [Word] {
     do {
         guard let url = Bundle.main.url(forResource: "ielts", withExtension: "json") else {
@@ -228,26 +251,24 @@ func loadWords() -> [Word] {
         }
         return try Word.load(from: url)
     } catch {
-        let message = "无法加载雅思词库 ielts.json，请重新构建或安装桌词。"
-        if CommandLine.arguments.contains("--check") {
-            FileHandle.standardError.write(Data("\(message) \(error)\n".utf8))
-        } else {
-            let alert = NSAlert()
-            alert.messageText = message
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
-        }
+        reportError("无法加载雅思词库 ielts.json，请重新构建或安装桌词。", error)
         exit(1)
     }
 }
 
-if CommandLine.arguments.contains("--check") {
-    app.setActivationPolicy(.accessory)
-    app.finishLaunching()
-    runChecks(words: loadWords())
-} else {
-    let desktop = Desktop(deck: Deck(words: loadWords()))
-    app.setActivationPolicy(.accessory)
-    app.delegate = desktop
-    withExtendedLifetime(desktop) { app.run() }
+app.setActivationPolicy(.accessory)
+do {
+    let words = loadWords()
+    if CommandLine.arguments.contains("--check") {
+        app.finishLaunching()
+        try runChecks(words: words)
+    } else {
+        let deck = try Deck(words: words, preferences: .standard, databaseURL: StudyStore.defaultURL())
+        let desktop = Desktop(deck: deck)
+        app.delegate = desktop
+        withExtendedLifetime(desktop) { app.run() }
+    }
+} catch {
+    reportError("无法打开本地学习数据库，请检查存储空间和文件权限。", error)
+    exit(1)
 }
