@@ -4,6 +4,8 @@ import SQLite3
 @main
 struct DeckTests {
     static func main() throws {
+        try checkWordLoading()
+        try checkCalendar()
         let words = try Word.load(from: URL(fileURLWithPath: "Resources/IELTS/ielts.json"))
         precondition(words.count == 4794 && Set(words.map(\.english)).count == words.count)
         precondition(words.allSatisfy { !$0.ipa.contains("/") && !$0.meaning.isEmpty })
@@ -15,6 +17,48 @@ struct DeckTests {
         try checkMigration(words)
         try checkWriteFailures(words, day: day)
         try checkBackups(words, day: day)
+        try checkBackupRetry(words, day: day)
+    }
+
+    private static func checkWordLoading() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let rows = [["book", "/bʊk/", "n. 书 v. 预订"], ["booklist", "bʊklɪst", "书目"]]
+        try JSONEncoder().encode(rows).write(to: url)
+        let words = try Word.load(from: url)
+        precondition(words[0].ipa == "bʊk" && words[0].part == "n." && words[0].meaning == "书 v. 预订")
+        precondition(words[1].part.isEmpty && words.map(\.definition) == rows.map { $0[2] })
+
+        for invalid in [[], [rows[0], ["missing fields"]], [["", "ipa", "释义"]],
+                        [["word", "//", "释义"]], [["word", "ipa", ""]]] {
+            try JSONEncoder().encode(invalid).write(to: url)
+            do {
+                _ = try Word.load(from: url)
+                preconditionFailure("Accepted invalid dictionary: \(invalid)")
+            } catch CocoaError.fileReadCorruptFile {}
+        }
+        print("PASS: word parsing, multiple senses, optional part of speech and invalid rows")
+    }
+
+    private static func checkCalendar() throws {
+        try withDatabase { url, settings in
+            let log = try StudyLog(StudyStore(url: url, legacy: settings))
+            let calendar = Calendar(identifier: .gregorian)
+            let midnight = calendar.date(from: DateComponents(year: 2026, month: 1, day: 1))!
+            let before = midnight.addingTimeInterval(-1)
+            try log.record("book", on: before)
+            try log.record("book", on: midnight)
+            try log.record("book", on: midnight.addingTimeInterval(1))
+            precondition(log.count(before) == 1 && log.count(midnight) == 1 && log.streak(midnight) == 2)
+            let week = log.week(0, today: midnight)
+            precondition(week.map(\.count) == [0, 0, 0, 0, 0, 1, 1] && week[5].label == "12/31")
+            try log.record("first", on: log.offset(-6, from: midnight))
+            precondition(!log.canGoBack(0, today: midnight))
+            try log.record("older", on: log.offset(-7, from: midnight))
+            precondition(log.canGoBack(0, today: midnight) && !log.canGoBack(1, today: midnight))
+            precondition(log.week(1, today: midnight).map(\.count) == [0, 0, 0, 0, 0, 0, 1])
+        }
+        print("PASS: local New Year midnight, daily deduplication and seven-day page boundaries")
     }
 
     private static func checkDeck(_ words: [Word], day: Date, url: URL, settings: UserDefaults) throws {
@@ -185,5 +229,33 @@ struct DeckTests {
             precondition(restored.log.count(day) == 2)
         }
         print("PASS: daily SQLite snapshots, seven-day retention and recovery")
+    }
+
+    private static func checkBackupRetry(_ words: [Word], day: Date) throws {
+        try withDatabase { url, settings in
+            let files = FileManager.default
+            let directory = url.deletingLastPathComponent().appendingPathComponent("backups")
+            let deck = try Deck(words: words, preferences: settings, databaseURL: url)
+            // Block directory creation for the first card without changing filesystem permissions.
+            try Data().write(to: directory)
+            FileHandle.standardError.write(Data("TEST: 预期下一次自动备份失败，验证重试机制\n".utf8))
+            try deck.next(on: day)
+            let reopened = try Deck(words: words, preferences: settings, databaseURL: url)
+            precondition(reopened.index == 1 && reopened.log.count(day) == 1)
+            try files.removeItem(at: directory)
+
+            try deck.toggleMark(words[3])
+            precondition(deck.startReview() && deck.index == 3)
+            try deck.next(on: day)
+            precondition(!deck.isReviewing && deck.index == 1)
+            try deck.next(on: day)
+            let snapshots = try files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            precondition(snapshots.count == 1)
+            let restored = try Deck(words: words, preferences: settings, databaseURL: snapshots[0])
+            let studied = try restored.studiedIndices(on: day)
+            precondition(restored.index == 1 && restored.saved == [words[3].english] && studied == [0, 3])
+            precondition(deck.index == 2 && deck.log.count(day) == 3)
+        }
+        print("PASS: backup failure preserves progress, review retries backup and later cards preserve the snapshot")
     }
 }

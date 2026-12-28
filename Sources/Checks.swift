@@ -213,4 +213,38 @@ func runChecks(words: [Word]) throws {
     for word in words.prefix(125) { try log.record(word.english, on: today) }
     snapshot("three-digit-count")
     print("PASS: filtered review, card navigation, history, menu start and exit, study position restored")
+
+    let countBeforeJump = log.count(today)
+    selectMenuItem("隐藏词卡")
+    selectMenuItem("个人中心")
+    precondition(test.centerWindow?.isVisible == true && !panel.isVisible)
+    test.centerWindow?.close()
+    precondition(test.centerWindow == nil && !panel.isVisible)
+    selectMenuItem("显示词卡")
+    precondition(panel.isVisible && deck.index == 20)
+    print("PASS: opening and closing the personal center preserves a hidden card")
+
+    // Leave an unstudied card so daily deduplication cannot hide an accidental record on jump.
+    test.mark(words[129])
+    selectMenuItem("复习收藏")
+    selectMenuItem("个人中心")
+    test.choose(.bookmarks)
+    test.mark(words[129])
+    test.mark(words[130])
+    precondition(test.libraryIndices == [1, 2, 3, 130])
+    test.returnToCard()
+    for _ in 0..<3 { click(70,70) }
+    precondition(deck.isLastReviewWord && deck.index == 129 && !deck.marked)
+    selectMenuItem("学习记录")
+    precondition(card.history)
+    guard let bookmarks = test.menu().item(withTitle: "我的收藏  (4)")?.submenu else {
+        preconditionFailure("Missing bookmarks submenu")
+    }
+    precondition(bookmarks.items.map(\.tag) == [1, 2, 3, 130])
+    bookmarks.performActionForItem(at: 3)
+    precondition(!deck.isReviewing && !card.history && panel.isVisible && deck.index == 130)
+    let afterJump = try Deck(words: words, preferences: settings, databaseURL: url)
+    precondition(afterJump.index == 130 && afterJump.marked && afterJump.log.count(today) == countBeforeJump)
+    precondition(afterJump.libraryIndices(bookmarksOnly: true) == [1, 2, 3, 130])
+    print("PASS: center edits preserve the active round, menu jump exits review and persists without counting")
 }
